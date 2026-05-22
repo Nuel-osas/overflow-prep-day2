@@ -1,6 +1,6 @@
-# Three build paths on DeepBook Predict
+# Build paths on DeepBook Predict — the official idea bank
 
-The Day 2 deliverable. Pick one of these and ship the smallest end-to-end version that works in 2.5 hours. Each is a real Overflow submission to the **DeepBook Predict track** ($70K pool).
+Adapted from the official Predict problem statement. Four categories, ten concrete project shapes. Pick one, twist it, or ignore it entirely — these are starting points, not a checklist.
 
 ---
 
@@ -8,142 +8,136 @@ The Day 2 deliverable. Pick one of these and ship the smallest end-to-end versio
 
 | You are… | Pick |
 |---|---|
-| Backend / data engineer who likes pipelines | **A. New market type** with a novel resolver |
-| Frontend dev who wants visible polish at Demo Day | **B. Analytics dashboard** |
-| Quant-leaning or AI-curious builder | **C. Trading bot or agent** |
-| First-time hackathon submitter | **B** — easiest to demo, lowest technical risk |
+| Quant-leaning, vol-curious, into structured products | **Vaults & structured products** |
+| Frontend dev who wants visible polish at Demo Day | **Frontends & consumer apps** |
+| Backend / bot builder | **Bots, keepers, and arbitrage** |
+| Data / dev tooling person | **Analytics & developer tooling** |
+| First-time hackathon submitter | The simplest entry in the category you fit best |
 
-You can change later. But pick *one* path in the first 15 minutes — half the teams in any hackathon lose an hour debating direction.
-
----
-
-## Path A — New market type with custom resolver
-
-**Premise:** Polymarket exists. You're not going to win by re-doing US politics markets. You win by creating markets in a domain *no one has covered* with a resolver tailored to that domain.
-
-### Examples that would score well
-
-| Market type | Resolver design |
-|---|---|
-| Lagos rainfall ≥ X mm in July | DePIN weather sensors sign aggregated readings, market reads them via PTB |
-| Sui dApp TVL crossing $X by July 31 | On-chain reader: market reads target dApp's TVL via Sui object at resolution time |
-| AI benchmark score (MMLU-Pro for new Llama release) | 3 independent LLM judges read public benchmark, multisig outcome |
-| Solana validator uptime in 30-day window | Cross-chain bridge reads, council resolves |
-| Local FX rate (NGN/USD) on a specific date | Multiple Nigerian exchange APIs read, median-of-3 |
-
-### Day 2 build
-
-1. Create a Move module with a custom `resolve_with_evidence` function
-2. The resolve function reads from a specific data source (oracle address, on-chain state, signed sensor data)
-3. One end-to-end happy path: create market → mint tokens → trade once → resolve → redeem
-
-Stretch: store the resolution evidence (sensor reading, screenshot, transaction proof) on **Walrus** so the resolver's reasoning is auditable forever.
-
-### Why it scores
-
-- 50% **Real-world application** — narrow, specific, identifiable users
-- 20% **Technical implementation** — custom resolver design shows depth
-- 15% **Innovation** — judges have not seen the exact market before
-- 5% **Sui primitives** — Move + DeepBook + (optional) Walrus
+You can change later. But pick *one* shape in the first 15 minutes. Half the teams in any hackathon lose an hour debating direction.
 
 ---
 
-## Path B — Analytics dashboard
+## Vaults & structured products
 
-**Premise:** Predict markets are useless without good data visualization. An indexer + frontend that surfaces implied probabilities, volumes, leaderboards, and P&L is what makes the protocol legible to retail.
+The "real engineering" category. PLP composability + Predict positions = novel structured products that don't exist anywhere else yet.
 
-### What to build
+### 1. Range Ladder Vault
 
-1. **Indexer** — Bun + SQLite. Polls DeepBook Predict's `MarketCreated`, `MarketResolved`, and DeepBook order events. Stores: markets, current implied probability, 24h volume, top traders by P&L.
-2. **Frontend** — React + Vite, deployed to Walrus Sites. Lists markets, shows live order book per market, per-user P&L history.
-3. **Optional realtime layer** — WebSocket from indexer → frontend so prices tick live.
+Auto-deposits user funds into a strip of Predict ranges around the at-the-money strike at each new expiry, then auto-rolls into the next expiry on settlement.
 
-This is essentially [lofi-yeti-indexer](https://github.com/Nuel-osas/lofi-yeti-indexer)'s pattern applied to Predict.
+- **Hooks for hackers:** pick the strike-width policy (fixed bps, 1σ from SVI, dynamic on realized vol), decide how to handle deep-ITM/OTM rolls, expose a withdrawal queue.
+- **Stretch:** issue a tokenized share so the position is portable across Sui DeFi.
 
-### Day 2 build
+### 2. PLP + Hedge Vault
 
-1. Clone the indexer pattern from Day 1's reference repos
-2. Swap event type to DeepBook Predict's market events
-3. One page: list of markets with implied probability + a click-through detail view
+Supply quote into `predict::supply` to earn PLP returns, simultaneously buy out-of-the-money binaries via `predict::mint` to cap left-tail drawdown.
 
-Stretch: deploy to Walrus Sites so judges see `yourdashboard.wal.app` not `localhost:5173`.
+- **The product:** "PLP yield minus crash insurance" — a much easier sell to outside LPs than raw PLP.
+- **Hooks for hackers:** tune the hedge ratio dynamically based on vault utilization, sell hedges back near expiry, expose a clean APY net of insurance cost.
 
-### Why it scores
+### 3. BTC-collateral Predict Vault
 
-- 50% **Real-world application** — actual traders need this to use Predict at all
-- 20% **Technical implementation** — indexer + API + frontend is a real stack
-- 10% **Polish & UX** — easy to make beautiful, easy to demo
-- 5% **Sui primitives** — DeepBook + (with Walrus Sites) Walrus
+Accept BTC (xBTC, sBTC, whatever's live), route through DeepBook spot → dUSDC, deposit into a `PredictManager`, run a directional or range strategy, return BTC-denominated yield to the user.
 
-This is the lowest-technical-risk path. If you finish early on Day 2, polish the visual and you're already submission-worthy.
+- **Hooks for hackers:** choose strategy (delta-neutral premia harvest vs directional momentum), price the FX leg honestly, handle settlement-day swap-back.
 
----
+### 4. Three-Protocol Margin Loop
 
-## Path C — Trading bot or agent
+Borrow dUSDC on `deepbook_margin` against an `iron_bank` USDsui share token, deploy the borrow into Predict ranges, repay from settlement payouts.
 
-**Premise:** Predict markets are inefficient on day one. An autonomous bot that takes advantage of mispriced markets is a working product.
-
-### Two flavors
-
-**C1. Pure arbitrage bot**
-
-- Reads an off-chain probability source (sports API, polling aggregator, weather forecast)
-- Compares to DeepBook Predict's implied probability
-- If gap > threshold, places bid/ask to close it
-- Closes position post-resolution
-
-**C2. AI agent that takes positions on its beliefs**
-
-- LLM reads the market question + news/context
-- LLM emits a probability estimate
-- Agent places bets when its estimate differs from market price
-- Logs reasoning to **MemWal** so judges can audit the agent's thinking trail
-
-### Day 2 build
-
-1. Read an existing Predict market's state via SDK
-2. Compute your "fair price" — for C1, fetch the off-chain feed; for C2, prompt an LLM
-3. Place ONE trade based on the gap
-4. Log the decision
-
-Run the bot for 10+ minutes on testnet, capture logs, demo the logs.
-
-### Why it scores
-
-- 50% **Real-world application** — autonomous agents trading is exactly the Agentic Web narrative judges want
-- 20% **Technical implementation** — orderbook + decision logic + LLM (for C2) is real engineering
-- 15% **Innovation** — fewer than 5 teams will ship this; C2 specifically is novel
-- 5% **Sui primitives** — DeepBook + (for C2) MemWal
-
-**Day 3 cross-track angle:** C2 can submit to **DeepBook Predict track** AND be name-checked in **Agentic Web track**. Pick ONE primary, but mention the cross-track relevance in your README.
+- **The signal:** one team, three protocol logos — flagship "this is what Sui DeFi composability actually looks like" demo.
+- **Hooks for hackers:** design the liquidation path, bound LTV against worst-case Predict outcomes, expose a single PTB that opens the whole stack atomically.
 
 ---
 
-## The 2.5-hour build sequence
+## Frontends & consumer apps
 
-Regardless of path, the timing is the same:
+Lower technical risk, high Demo-Day polish potential.
+
+### 5. Telegram Quick-Predict Bot
+
+Commands like `/up 70k 15m 100usdc` resolve to a `predict::mint`. Inline keyboard offers "redeem now / show PnL / share to group." Settlement triggers a DM with the result.
+
+- **The pitch:** lowest-friction onboarding for non-crypto-native users. Bot creates a `PredictManager` on first use, faucets dUSDC behind the scenes.
+- **Hooks for hackers:** group-chat tournaments, copy-trading another user's bot wallet, leaderboards inside a single chat.
+
+### 6. Streaks & Leaderboard PWA
+
+Daily binary picks ("BTC up or down by close"), per-user streaks, weekly prize pools. Gamified retention loop on Predict's mint/redeem flow.
+
+- **Hooks for hackers:** NFT badges for streaks, social graph from on-chain manager-to-manager interactions, mobile-first install flow.
+
+---
+
+## Bots, keepers, and arbitrage
+
+The "runs unattended for hours and looks impressive in the demo logs" category.
+
+### 7. Vol-Arb Bot — Predict ↔ Polymarket
+
+Back-solve Predict's implied vol from `OracleSVIUpdated` (or evaluate SVI params directly). Compare against Polymarket BTC option smile at the matching expiry. Trade the spread when it exceeds a threshold.
+
+- **Stretch:** delta-hedge the binary on Hyperliquid perps so the bot's PnL is *pure vol edge*.
+- **Why this is special:** single most realistic mainnet-day-one strategy AND a live stress test of the SVI feeder.
+- **Hooks for hackers:** handle stale SVI gracefully, size by Kelly fraction, add a kill switch on feeder lag.
+
+### 8. Settled-Redeem Keeper Network
+
+Watches for settled oracles, scans the indexer for unredeemed positions, calls `predict::redeem_permissionless` in a single PTB to claim payouts on behalf of owners — splitting a tip from the payout.
+
+- **The shape:** trivial to start, runs unattended, generates lots of low-friction testnet tx.
+- **Hooks for hackers:** multi-keeper coordination so they don't collide on the same position, MEV-resistant submission, opt-in vs opt-out tipping policies.
+
+---
+
+## Analytics & developer tooling
+
+For people who like making the invisible legible.
+
+### 9. Predict Surface Studio
+
+Live 3D volatility surface (strike × expiry → IV) streamed from `oracle::OracleSVIUpdated` events. Time-travel slider for replaying recent updates. Arbitrage-free checker that flags butterfly or calendar violations.
+
+- **The pitch:** a recruiting tool for sophisticated traders to sanity-check the protocol.
+- **Hooks for hackers:** side-by-side comparison vs Polymarket smile, alerts on smile shape change, embeddable widget for other Sui frontends.
+
+### 10. PLP Risk Dashboard
+
+Vault utilization, withdrawal-limiter token-bucket state, per-oracle exposure breakdown, "what-if" scenario simulator showing PLP PnL under a ±5σ BTC move.
+
+- **The pitch:** directly addresses the "is PLP safe?" question that gates serious LP TVL.
+- **Hooks for hackers:** historical drawdown replay, per-strike heatmap of vault inventory, exportable risk reports for institutional LPs.
+
+---
+
+## The 2.5-hour Day 2 build sequence
+
+Regardless of which idea you pick, the timing is the same:
 
 | Time | Step |
 |---|---|
-| 0:00 – 0:15 | Pick path + read the relevant Move module |
-| 0:15 – 0:45 | Connect to DeepBook Predict on testnet (via sandbox or live testnet branch) |
-| 0:45 – 1:30 | Read at least one market's state — orderbook, implied probability |
-| 1:30 – 2:00 | Write at least one transaction — `mint_outcome_tokens`, `placeLimitOrder`, or `resolve` |
-| 2:00 – 2:30 | Stretch: Walrus integration, Walrus Sites deploy, or capture demo logs |
+| 0:00 – 0:15 | Pick idea + read the relevant Move surfaces in `predict-testnet-4-16` |
+| 0:15 – 0:30 | Confirm dUSDC arrived (submit Tally form NOW if you haven't) |
+| 0:30 – 1:00 | Connect to Predict on testnet — read at least one market's SVI state via the indexer |
+| 1:00 – 1:30 | Write one Predict transaction — `mint`, `supply`, or `redeem` |
+| 1:30 – 2:00 | Build the smallest end-to-end flow for your chosen idea |
+| 2:00 – 2:30 | Capture logs (bots/keepers) OR deploy frontend to Walrus Sites (consumer apps) OR write a simulation script (vaults) |
 
-Pair up. One person on the Move/contract side, one on the TS/frontend side. Sync every 15 minutes. Anyone stuck > 10 minutes raises a hand.
+Pair up. One person on Move/contract side, one on TS/indexer side. Sync every 15 minutes.
 
 ---
 
 ## The Walrus × Predict pro move
 
-If you finish path B or C with time to spare, add Walrus:
+If you finish early, add Walrus integration:
 
-- **Path A:** store resolution evidence on Walrus, link the blob ID in the resolved-market state
-- **Path B:** snapshot historical orderbook state to Walrus daily so your dashboard has long-term history without a heavy DB
-- **Path C (especially C2):** log every agent decision + LLM reasoning to MemWal so the agent's track record is auditable
+- **Vault** — store strategy parameters + historical state on Walrus, so the vault config is portable across redeploys
+- **Frontend** — deploy the whole UI to Walrus Sites for the on-chain frontend signal
+- **Bot** — log every decision + SVI reading at decision time to Walrus for an auditable track record
+- **Analytics** — snapshot daily SVI surfaces to Walrus so your dashboard has long-term history without a heavy DB
 
-Each adds technical depth on a *second* sponsor track. Submissions that look strong on multiple sponsor primitives consistently score higher on Sui Primitives (5%) and Technical Implementation (20%) — and judges from both tracks see your project.
+Submissions that look strong on **multiple sponsor primitives** consistently score higher on Sui Primitives — and judges from both tracks see your project.
 
 ---
 
@@ -151,14 +145,16 @@ Each adds technical depth on a *second* sponsor track. Submissions that look str
 
 Day 2's goal: end-to-end happy path works on your laptop.
 
-Submission goal (by June 21): demo URL, video, README, mainnet plan.
+Submission goal (by June 21): demo URL, video, README, simulation results (for vault strategies), mainnet plan.
 
 Between Day 2 and June 21:
 
-- Deploy frontend to Walrus Sites
+- Deploy frontend to Walrus Sites (consumer apps + analytics)
 - Map a SuiNS name
+- Run your bot/keeper for **24+ hours** and capture logs (bots/keepers)
+- **Run your simulation** against historical SVI data from the indexer (vaults — this is in the official minimum requirements)
 - Record a 5-minute demo video (see [submission.md](submission.md))
 - Write a real README — not "Tech stack: React, Node, Sui"
-- Plan your mainnet path (Predict mainnet might not exist; that's a real concern to address in your README — say so honestly and outline the timeline)
+- Plan your mainnet day-one redeploy (mainnet *is* planned — your submission should anticipate it)
 
 Don't ship Day 2's output as your submission. Ship Day 2's output **plus three weeks of polish**.
